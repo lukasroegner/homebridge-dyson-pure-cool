@@ -430,50 +430,28 @@ function DysonPureCoolDevice(platform, name, serialNumber, productType, version,
         }
     }
 
-    // Updates the night mode
-    let nightModeSwitchService = null;
-    if (switchAccessory && config.isNightModeEnabled) {
-        nightModeSwitchService = switchAccessory.getServiceById(Service.Switch, 'NightMode');
-        if (!nightModeSwitchService) {
-            nightModeSwitchService = switchAccessory.addService(Service.Switch, device.info.name + ' Night Mode', 'NightMode');
+    // Gets the switch service with the given subtype
+    function updateSwitchService(isEnabled, subtype, displayName) {
+        if (!switchAccessory || !isEnabled) {
+            return null;
         }
+        let switchService = switchAccessory.getServiceById(Service.Switch, subtype);
+        if (!switchService) {
+            switchService = switchAccessory.addService(Service.Switch, displayName, subtype);
+
+            // The Home app shows the ConfiguredName instead of the Name of a switch. It is only set for new switches,
+            // so that names changed in the Home app are not overwritten.
+            switchService.addOptionalCharacteristic(Characteristic.ConfiguredName);
+            switchService.setCharacteristic(Characteristic.ConfiguredName, displayName);
+        }
+        return switchService;
     }
 
-    // Updates the auto mode
-    let autoModeSwitchService = null;
-    if (switchAccessory && config.isAutoModeEnabled) {
-        autoModeSwitchService = switchAccessory.getServiceById(Service.Switch, 'AutoMode');
-        if (!autoModeSwitchService) {
-            autoModeSwitchService = switchAccessory.addService(Service.Switch, device.info.name + ' Auto Mode', 'AutoMode');
-        }
-    }
-
-    // Updates the jet focus mode
-    let jetFocusSwitchService = null;
-    if (switchAccessory && config.isJetFocusEnabled && device.info.hasJetFocus) {
-        jetFocusSwitchService = switchAccessory.getServiceById(Service.Switch, 'JetFocus');
-        if (!jetFocusSwitchService) {
-            jetFocusSwitchService = switchAccessory.addService(Service.Switch, device.info.name + ' Jet Focus', 'JetFocus');
-        }
-    }
-
-    // Updates the oscillation
-    let oscillationSwitchService = null;
-    if (switchAccessory && config.isOscillationEnabled && device.info.hasOscillation) {
-        oscillationSwitchService = switchAccessory.getServiceById(Service.Switch, 'Oscillation');
-        if (!oscillationSwitchService) {
-            oscillationSwitchService = switchAccessory.addService(Service.Switch, device.info.name + ' Oscillation', 'Oscillation');
-        }
-    }
-
-    // Updates the continuous monitoring
-    let continuousMonitoringSwitchService = null;
-    if (switchAccessory && config.isContinuousMonitoringEnabled) {
-        continuousMonitoringSwitchService = switchAccessory.getServiceById(Service.Switch, 'ContinuousMonitoring');
-        if (!continuousMonitoringSwitchService) {
-            continuousMonitoringSwitchService = switchAccessory.addService(Service.Switch, device.info.name + ' Continuous Monitoring', 'ContinuousMonitoring');
-        }
-    }
+    const nightModeSwitchService = updateSwitchService(config.isNightModeEnabled, 'NightMode', device.info.name + ' Night Mode');
+    const autoModeSwitchService = updateSwitchService(config.isAutoModeEnabled, 'AutoMode', device.info.name + ' Auto Mode');
+    const jetFocusSwitchService = updateSwitchService(config.isJetFocusEnabled && device.info.hasJetFocus, 'JetFocus', device.info.name + ' Jet Focus');
+    const oscillationSwitchService = updateSwitchService(config.isOscillationEnabled && device.info.hasOscillation, 'Oscillation', device.info.name + ' Oscillation');
+    const continuousMonitoringSwitchService = updateSwitchService(config.isContinuousMonitoringEnabled, 'ContinuousMonitoring', device.info.name + ' Continuous Monitoring');
 
     // Initializes the MQTT client for local communication with the device
     // Commands are not queued while the device is offline, so that they are not replayed (possibly hours later) on reconnect
@@ -1360,7 +1338,7 @@ function DysonPureCoolDevice(platform, name, serialNumber, productType, version,
     for (let i = 0; i < uniqueDeviceAccessories.length; i++) {
         const services = uniqueDeviceAccessories[i].services.filter(function (s) { return s.UUID !== Service.AccessoryInformation.UUID; });
         for (let j = 0; j < services.length; j++) {
-            const characteristics = services[j].characteristics.filter(function (c) { return c.UUID !== Characteristic.Name.UUID; });
+            const characteristics = services[j].characteristics.filter(function (c) { return c.UUID !== Characteristic.Name.UUID && c.UUID !== Characteristic.ConfiguredName.UUID; });
             for (let k = 0; k < characteristics.length; k++) {
                 const characteristic = characteristics[k];
                 characteristic.onGet(function () {
