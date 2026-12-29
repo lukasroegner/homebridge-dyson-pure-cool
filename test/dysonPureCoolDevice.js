@@ -122,3 +122,57 @@ t.test('Switch names can be read while the device is offline', async t => {
   await t.rejects(nightMode.getCharacteristic(Characteristic.On).handleGetRequest());
   t.equal(await nightMode.getCharacteristic(Characteristic.ConfiguredName).handleGetRequest(), 'Office Night Mode');
 });
+
+t.test('Disabled switches are removed from HomeKit', t => {
+  const accessories = [];
+  const first = startDevice(t, accessories, '527', { isNightModeEnabled: true, isJetFocusEnabled: true });
+  first.device.shutdown();
+
+  const restored = restart(accessories);
+  const { logs } = startDevice(t, restored, '527', { isNightModeEnabled: true });
+  t.same(Object.keys(getSwitches(restored)), ['NightMode']);
+  t.ok(logs.includes('Removing unused switch JetFocus from accessory with serial number XXX-EU-XXXXXXXX.'));
+  t.end();
+});
+
+t.test('Disabled switches are removed in single accessory mode', t => {
+  const accessories = [];
+  const first = startDevice(t, accessories, '527', { isSingleAccessoryModeEnabled: true, isNightModeEnabled: true });
+  t.same(accessories.map((a) => a.context.kind), ['AirPurifierAccessory']);
+  t.same(Object.keys(getSwitches(accessories)), ['NightMode']);
+  first.device.shutdown();
+
+  const restored = restart(accessories);
+  startDevice(t, restored, '527', { isSingleAccessoryModeEnabled: true });
+  t.same(Object.keys(getSwitches(restored)), []);
+  t.end();
+});
+
+t.test('Leaving single accessory mode removes switches from the old host', t => {
+  const accessories = [];
+  const first = startDevice(t, accessories, '527', {
+    isSingleAccessoryModeEnabled: true, isJetFocusEnabled: true, isNightModeEnabled: true,
+  });
+  t.same(Object.keys(getSwitches(accessories)), ['NightMode', 'JetFocus']);
+  first.device.shutdown();
+
+  const restored = restart(accessories);
+  const purifier = restored.find(a => a.context.kind === 'AirPurifierAccessory');
+  startDevice(t, restored, '527', { isJetFocusEnabled: true, isNightModeEnabled: true });
+  t.same(Object.keys(getSwitches([purifier])), []);
+  const settings = restored.find(a => a.context.kind === 'SwitchAccessory');
+  t.same(Object.keys(getSwitches([settings])), ['NightMode', 'JetFocus']);
+  t.end();
+});
+
+t.test('Leaving single accessory mode with all switches off removes the last switch', t => {
+  const accessories = [];
+  const first = startDevice(t, accessories, '527', { isSingleAccessoryModeEnabled: true, isJetFocusEnabled: true });
+  first.device.shutdown();
+
+  const restored = restart(accessories);
+  startDevice(t, restored, '527', {});
+  t.same(getSwitches(restored), {});
+  t.notOk(restored.some(a => a.context.kind === 'SwitchAccessory'));
+  t.end();
+});

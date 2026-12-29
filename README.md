@@ -56,6 +56,8 @@ Optionally, the following switches are exposed:
 
 The plugin is optimized for usage of the Home app in iOS 13, e.g. the night mode and jet focus switches are combined in a separate settings accessory. This can be changed in the config.
 
+Disabling a switch in the config removes it from HomeKit. Automations that use the switch have to be updated.
+
 ## Installation
 
 **Option 1:** Install the plugin via [config-ui-x](https://github.com/oznu/homebridge-config-ui-x):

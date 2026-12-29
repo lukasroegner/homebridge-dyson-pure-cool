@@ -430,9 +430,25 @@ function DysonPureCoolDevice(platform, name, serialNumber, productType, version,
         }
     }
 
-    // Gets the switch service with the given subtype
+    function removeSwitchService(accessory, subtype) {
+        const switchService = accessory.getServiceById(Service.Switch, subtype);
+        if (switchService) {
+            platform.log.info('Removing unused switch ' + subtype + ' from accessory with serial number ' + serialNumber + '.');
+            accessory.removeService(switchService);
+            platform.api.updatePlatformAccessories([accessory]);
+        }
+    }
+
     function updateSwitchService(isEnabled, subtype, displayName) {
-        if (!switchAccessory || !isEnabled) {
+        // The purifier stays cached when switches move to Settings or the last switch is disabled.
+        if (switchAccessory !== airPurifierAccessory) {
+            removeSwitchService(airPurifierAccessory, subtype);
+        }
+        if (!switchAccessory) {
+            return null;
+        }
+        if (!isEnabled) {
+            removeSwitchService(switchAccessory, subtype);
             return null;
         }
         let switchService = switchAccessory.getServiceById(Service.Switch, subtype);
