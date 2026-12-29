@@ -93,7 +93,14 @@
                             "type": "boolean",
                             "default": false,
                             "required": true,
-                            "description": "If set to true, a switch is exposed for the jet focus. DP01, TP02, HP02, BP02, BP03, BP04 and BP06 are not supported."
+                            "description": "Controls focus on the HP02 and airflow direction on models such as the HP04 (on = front, off = back). On supported devices, disable this option to use Reverse Airflow instead."
+                        },
+                        "isReverseAirflowEnabled": {
+                            "title": "Expose Reverse Airflow",
+                            "type": "boolean",
+                            "default": false,
+                            "required": true,
+                            "description": "On = back (diffused), off = front. On the HP04, reversing airflow turns off heating. Supported product types: 358, 358E, 358K, 438, 438E, 520, 527 and 527E. If both options are enabled, only Jet Focus appears. Disable Expose Jet Focus to use Reverse Airflow."
                         },
                         "isContinuousMonitoringEnabled": {
                             "title": "Expose Continuous Monitoring",

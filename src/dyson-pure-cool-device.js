@@ -181,9 +181,18 @@ function DysonPureCoolDevice(platform, name, serialNumber, productType, version,
         }
     }
 
+    // Jet Focus and Reverse Airflow both control the airflow direction. Jet Focus takes precedence,
+    // so that existing HomeKit automations do not lose their switch.
+    const isJetFocusExposed = config.isJetFocusEnabled && device.info.hasJetFocus;
+    let isReverseAirflowExposed = config.isReverseAirflowEnabled && device.info.hasAirflowDirection;
+    if (isJetFocusExposed && isReverseAirflowExposed) {
+        platform.log.warn(serialNumber + ' - Jet Focus and Reverse Airflow both control the airflow direction, so only the Jet Focus switch is exposed. Disable isJetFocusEnabled to use the Reverse Airflow switch.');
+        isReverseAirflowExposed = false;
+    }
+
     // Gets the switch accessory
     let switchAccessory = null;
-    if (config.isAutoModeEnabled || config.isNightModeEnabled || config.isContinuousMonitoringEnabled || (config.isJetFocusEnabled && device.info.hasJetFocus) || (config.isOscillationEnabled && device.info.hasOscillation)) {
+    if (config.isAutoModeEnabled || config.isNightModeEnabled || config.isContinuousMonitoringEnabled || isJetFocusExposed || isReverseAirflowExposed || (config.isOscillationEnabled && device.info.hasOscillation)) {
         if (config.isSingleAccessoryModeEnabled) {
             switchAccessory = airPurifierAccessory;
         } else {
@@ -465,7 +474,8 @@ function DysonPureCoolDevice(platform, name, serialNumber, productType, version,
 
     const nightModeSwitchService = updateSwitchService(config.isNightModeEnabled, 'NightMode', device.info.name + ' Night Mode');
     const autoModeSwitchService = updateSwitchService(config.isAutoModeEnabled, 'AutoMode', device.info.name + ' Auto Mode');
-    const jetFocusSwitchService = updateSwitchService(config.isJetFocusEnabled && device.info.hasJetFocus, 'JetFocus', device.info.name + ' Jet Focus');
+    const jetFocusSwitchService = updateSwitchService(isJetFocusExposed, 'JetFocus', device.info.name + ' Jet Focus');
+    const reverseAirflowSwitchService = updateSwitchService(isReverseAirflowExposed, 'ReverseAirflow', device.info.name + ' Reverse Airflow');
     const oscillationSwitchService = updateSwitchService(config.isOscillationEnabled && device.info.hasOscillation, 'Oscillation', device.info.name + ' Oscillation');
     const continuousMonitoringSwitchService = updateSwitchService(config.isContinuousMonitoringEnabled, 'ContinuousMonitoring', device.info.name + ' Continuous Monitoring');
 
@@ -659,6 +669,10 @@ function DysonPureCoolDevice(platform, name, serialNumber, productType, version,
 
         if ((content.msg === 'CURRENT-STATE' || content.msg === 'STATE-CHANGE') && content['product-state']) {
             confirmStateIfApplied(content['product-state']);
+            const frontAirflow = stateValue(content['product-state']['fdir']);
+            if (reverseAirflowSwitchService && (frontAirflow === 'ON' || frontAirflow === 'OFF')) {
+                reverseAirflowSwitchService.updateCharacteristic(Characteristic.On, frontAirflow === 'OFF');
+            }
         }
 
         // Updates the environmental data
@@ -1010,10 +1024,10 @@ function DysonPureCoolDevice(platform, name, serialNumber, productType, version,
             }
 
             // Sets the rotation status
-            if (device.info.hasOscillation) {
+            if (device.info.hasOscillation && content['product-state']['oson']) {
                 airPurifierService.updateCharacteristic(Characteristic.SwingMode, content['product-state']['oson'][1] === 'OFF' ? Characteristic.SwingMode.SWING_DISABLED : Characteristic.SwingMode.SWING_ENABLED);
             }
-            if (oscillationSwitchService) {
+            if (oscillationSwitchService && content['product-state']['oson']) {
                 oscillationSwitchService.updateCharacteristic(Characteristic.On, content['product-state']['oson'][1] !== 'OFF');
             }
 
@@ -1032,10 +1046,12 @@ function DysonPureCoolDevice(platform, name, serialNumber, productType, version,
                 airPurifierService.updateCharacteristic(Characteristic.FilterLifeLevel, Math.ceil(filterLife * 100));
             }
 
-            updateRotationSpeed(rotationSpeedCharacteristic, content['product-state']['fnsp'][1]);
+            if (content['product-state']['fnsp']) {
+                updateRotationSpeed(rotationSpeedCharacteristic, content['product-state']['fnsp'][1]);
+            }
 
             // Sets the state of the night mode switch
-            if (nightModeSwitchService) {
+            if (nightModeSwitchService && content['product-state']['nmod']) {
                 nightModeSwitchService.updateCharacteristic(Characteristic.On, content['product-state']['nmod'][1] !== 'OFF');
             }
 
@@ -1057,7 +1073,7 @@ function DysonPureCoolDevice(platform, name, serialNumber, productType, version,
             }
 
             // Sets the state of the continuous monitoring switch
-            if (continuousMonitoringSwitchService) {
+            if (continuousMonitoringSwitchService && content['product-state']['rhtm']) {
                 continuousMonitoringSwitchService.updateCharacteristic(Characteristic.On, content['product-state']['rhtm'][1] !== 'OFF');
             }
 
@@ -1317,6 +1333,20 @@ function DysonPureCoolDevice(platform, name, serialNumber, productType, version,
                 msg: 'STATE-SET',
                 time: new Date().toISOString(),
                 data: { fdir: value ? 'ON' : 'OFF', ffoc: value ? 'ON' : 'OFF' }
+            }));
+            callback(null);
+        });
+    }
+
+    // Subscribes for changes of the reverse airflow (the airflow is reversed when the front airflow is turned off)
+    if (reverseAirflowSwitchService) {
+        reverseAirflowSwitchService.getCharacteristic(Characteristic.On).on('set', function (value, callback) {
+            const reverseAirflowCommand = { fdir: value ? 'OFF' : 'ON' };
+            platform.log.info(serialNumber + ' - set ReverseAirflow to ' + value + ': ' + JSON.stringify(reverseAirflowCommand));
+            device.mqttClient.publish(productType + '/' + serialNumber + '/command', JSON.stringify({
+                msg: 'STATE-SET',
+                time: new Date().toISOString(),
+                data: reverseAirflowCommand
             }));
             callback(null);
         });

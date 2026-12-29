@@ -148,31 +148,133 @@ t.test('Disabled switches are removed in single accessory mode', t => {
   t.end();
 });
 
+const hp04State = { fpwr: 'ON', fdir: 'ON', auto: 'OFF', oson: 'OFF', nmod: 'OFF', rhtm: 'ON', fnst: 'FAN', fnsp: '0003', hmod: 'OFF' };
+
+function sendCurrentState(mqttClient, changes) {
+  const productState = Object.assign({}, hp04State, changes);
+  mqttClient.emit('message', 'status', Buffer.from(JSON.stringify({ msg: 'CURRENT-STATE', 'product-state': productState })));
+}
+
+function sendStateChange(mqttClient, changes) {
+  const productState = {};
+  for (const [key, value] of Object.entries(hp04State)) productState[key] = [value, value];
+  Object.assign(productState, changes);
+  mqttClient.emit('message', 'status', Buffer.from(JSON.stringify({ msg: 'STATE-CHANGE', 'product-state': productState })));
+}
+
+t.test('Reverse Airflow follows the airflow direction of the device', t => {
+  const accessories = [];
+  const { mqttClient } = startDevice(t, accessories, '527', { isReverseAirflowEnabled: true });
+  const on = getSwitches(accessories).ReverseAirflow.getCharacteristic(Characteristic.On);
+  sendCurrentState(mqttClient, { fdir: 'ON' });
+  t.equal(on.value, false);
+  sendStateChange(mqttClient, { fdir: ['ON', 'OFF'] });
+  t.equal(on.value, true);
+  sendCurrentState(mqttClient, { fdir: 'ON' });
+  t.equal(on.value, false);
+  t.end();
+});
+
+t.test('Partial direction updates leave other switches alone', t => {
+  const accessories = [];
+  const { mqttClient } = startDevice(t, accessories, '527', {
+    isReverseAirflowEnabled: true, isOscillationEnabled: true, isNightModeEnabled: true, isContinuousMonitoringEnabled: true,
+  });
+  const switches = getSwitches(accessories);
+  const on = subtype => switches[subtype].getCharacteristic(Characteristic.On).value;
+  sendCurrentState(mqttClient, { fdir: 'OFF' });
+  t.equal(on('ReverseAirflow'), true);
+  mqttClient.emit('message', 'status', Buffer.from(JSON.stringify({
+    msg: 'STATE-CHANGE', 'product-state': { fdir: ['OFF', 'ON'] },
+  })));
+  t.equal(on('ReverseAirflow'), false);
+  t.equal(on('Oscillation'), false);
+  t.equal(on('NightMode'), false);
+  t.equal(on('ContinuousMonitoring'), true);
+  sendStateChange(mqttClient, { fdir: ['ON', 'OFF'] });
+  sendStateChange(mqttClient, { fdir: undefined, ffoc: ['OFF', 'ON'] });
+  t.equal(on('ReverseAirflow'), true);
+  t.same(mqttClient.commands, []);
+  t.end();
+});
+
+t.test('Reverse Airflow sets only the airflow direction', async t => {
+  const accessories = [];
+  const { mqttClient } = startDevice(t, accessories, '527', { isReverseAirflowEnabled: true });
+  const reverseAirflow = getSwitches(accessories).ReverseAirflow;
+  t.equal(getConfiguredName(reverseAirflow), 'Office Reverse Airflow');
+  await reverseAirflow.getCharacteristic(Characteristic.On).handleSetRequest(true);
+  await reverseAirflow.getCharacteristic(Characteristic.On).handleSetRequest(false);
+  t.same(mqttClient.commands, [{ fdir: 'OFF' }, { fdir: 'ON' }]);
+});
+
+t.test('Jet Focus takes precedence over Reverse Airflow', async t => {
+  const accessories = [];
+  const first = startDevice(t, accessories, '527', { isJetFocusEnabled: true });
+  first.device.shutdown();
+
+  const restored = restart(accessories);
+  const existingJetFocus = getSwitches(restored).JetFocus;
+  const { logs, mqttClient } = startDevice(t, restored, '527', { isJetFocusEnabled: true, isReverseAirflowEnabled: true });
+  const switches = getSwitches(restored);
+  t.same(Object.keys(switches), ['JetFocus']);
+  t.equal(switches.JetFocus, existingJetFocus);
+  t.match(logs.filter(log => log.startsWith('WARN:')), [/Disable isJetFocusEnabled to use the Reverse Airflow switch/]);
+  await switches.JetFocus.getCharacteristic(Characteristic.On).handleSetRequest(false);
+  t.same(mqttClient.commands, [{ fdir: 'OFF', ffoc: 'OFF' }]);
+});
+
 t.test('Leaving single accessory mode removes switches from the old host', t => {
   const accessories = [];
   const first = startDevice(t, accessories, '527', {
-    isSingleAccessoryModeEnabled: true, isJetFocusEnabled: true, isNightModeEnabled: true,
+    isSingleAccessoryModeEnabled: true, isReverseAirflowEnabled: true, isNightModeEnabled: true,
   });
-  t.same(Object.keys(getSwitches(accessories)), ['NightMode', 'JetFocus']);
+  t.same(Object.keys(getSwitches(accessories)), ['NightMode', 'ReverseAirflow']);
   first.device.shutdown();
 
   const restored = restart(accessories);
   const purifier = restored.find(a => a.context.kind === 'AirPurifierAccessory');
-  startDevice(t, restored, '527', { isJetFocusEnabled: true, isNightModeEnabled: true });
+  startDevice(t, restored, '527', { isJetFocusEnabled: true, isReverseAirflowEnabled: true, isNightModeEnabled: true });
   t.same(Object.keys(getSwitches([purifier])), []);
   const settings = restored.find(a => a.context.kind === 'SwitchAccessory');
   t.same(Object.keys(getSwitches([settings])), ['NightMode', 'JetFocus']);
   t.end();
 });
 
-t.test('Leaving single accessory mode with all switches off removes the last switch', t => {
+t.test('Leaving single accessory mode with both airflow options off removes the last switch', t => {
   const accessories = [];
-  const first = startDevice(t, accessories, '527', { isSingleAccessoryModeEnabled: true, isJetFocusEnabled: true });
+  const first = startDevice(t, accessories, '527', { isSingleAccessoryModeEnabled: true, isReverseAirflowEnabled: true });
   first.device.shutdown();
 
   const restored = restart(accessories);
   startDevice(t, restored, '527', {});
   t.same(getSwitches(restored), {});
   t.notOk(restored.some(a => a.context.kind === 'SwitchAccessory'));
+  t.end();
+});
+
+t.test('Switching from Jet Focus to Reverse Airflow replaces the switch', t => {
+  const accessories = [];
+  const first = startDevice(t, accessories, '527', { isJetFocusEnabled: true });
+  first.device.shutdown();
+
+  const restored = restart(accessories);
+  startDevice(t, restored, '527', { isReverseAirflowEnabled: true });
+  t.same(Object.keys(getSwitches(restored)), ['ReverseAirflow']);
+  t.end();
+});
+
+t.test('Reverse Airflow is available only for product types with reported fdir state', t => {
+  for (const type of ['358', '358E', '358K', '438', '438E', '520', '527', '527E']) {
+    const accessories = [];
+    startDevice(t, accessories, type, { isReverseAirflowEnabled: true });
+    t.same(Object.keys(getSwitches(accessories)), ['ReverseAirflow'], type);
+  }
+  for (const type of ['455', '438K', '527K']) {
+    const accessories = [];
+    startDevice(t, accessories, type, { isReverseAirflowEnabled: true });
+    t.notOk(accessories.some(a => a.context.kind === 'SwitchAccessory'), type);
+    t.same(getSwitches(accessories), {}, type);
+  }
   t.end();
 });

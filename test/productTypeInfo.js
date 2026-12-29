@@ -13,6 +13,7 @@ t.test('Default product', t => {
     hasHeating: false,
     hasHumidifier: false,
     hasJetFocus: false,
+    hasAirflowDirection: false,
     hasOscillation: false,
   });
   t.end();
@@ -30,6 +31,7 @@ t.test('Dyson Pure Humidify+Cool - Few defaults', t => {
     hasHeating: false,
     hasHumidifier: true,
     hasJetFocus: true,
+    hasAirflowDirection: true,
     hasOscillation: true,
   });
   t.end();
@@ -47,6 +49,7 @@ t.test('Dyson Pure Cool Link Desk - Mostly defaults', t => {
     hasHeating: false,
     hasHumidifier: false,
     hasJetFocus: false,
+    hasAirflowDirection: false,
     hasOscillation: true,
   });
   t.end();
@@ -71,5 +74,15 @@ t.test('Dyson HushJet Purifier Compact', t => {
   t.equal(info.hasTemperatureAndHumiditySensors, false);
   t.equal(info.hasHumidifier, false);
   t.equal(info.isFanOnly, undefined);
+  t.end();
+});
+
+t.test('Airflow direction is separate from jet focus', t => {
+  const hp02 = productTypeInfo('455');
+  t.equal(hp02.hasJetFocus, true);
+  t.equal(hp02.hasAirflowDirection, false);
+  const hp04 = productTypeInfo('527');
+  t.equal(hp04.hasJetFocus, true);
+  t.equal(hp04.hasAirflowDirection, true);
   t.end();
 });
