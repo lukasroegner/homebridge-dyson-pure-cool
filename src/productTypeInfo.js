@@ -7,6 +7,7 @@ const knownProducts = {
     hasHeating: false,
     hasHumidifier: true,
     hasJetFocus: true,
+    hasAirflowDirection: true,
     hasOscillation: true,
   },
   '358E': {
@@ -17,6 +18,7 @@ const knownProducts = {
     hasHeating: false,
     hasHumidifier: true,
     hasJetFocus: true,
+    hasAirflowDirection: true,
     hasOscillation: true,
   },
   '358K': {
@@ -27,6 +29,7 @@ const knownProducts = {
     hasHeating: false,
     hasHumidifier: true,
     hasJetFocus: true,
+    hasAirflowDirection: true,
     hasOscillation: true,
   },
   '438': {
@@ -37,6 +40,7 @@ const knownProducts = {
     hasHeating: false,
     hasHumidifier: false,
     hasJetFocus: true,
+    hasAirflowDirection: true,
     hasOscillation: true,
   },
   '438E': {
@@ -47,6 +51,7 @@ const knownProducts = {
     hasHeating: false,
     hasHumidifier: false,
     hasJetFocus: true,
+    hasAirflowDirection: true,
     hasOscillation: true,
   },
   '438K': {
@@ -107,6 +112,7 @@ const knownProducts = {
     hasHeating: false,
     hasHumidifier: false,
     hasJetFocus: true,
+    hasAirflowDirection: true,
     hasOscillation: true,
   },
   '527': {
@@ -117,6 +123,7 @@ const knownProducts = {
     hasHeating: true,
     hasHumidifier: false,
     hasJetFocus: true,
+    hasAirflowDirection: true,
     hasOscillation: true,
   },
   '527E': {
@@ -127,6 +134,7 @@ const knownProducts = {
     hasHeating: true,
     hasHumidifier: false,
     hasJetFocus: true,
+    hasAirflowDirection: true,
     hasOscillation: true,
   },
   '527K': {
@@ -198,6 +206,7 @@ module.exports = function(productType) {
   if (!info.hasHeating) info.hasHeating = false;
   if (!info.hasHumidifier) info.hasHumidifier = false;
   if (!info.hasJetFocus) info.hasJetFocus = false;
+  if (!info.hasAirflowDirection) info.hasAirflowDirection = false;
   if (!info.hasOscillation) info.hasOscillation = false;
   if (!info.model) info.model = 'Pure Cool';
   return info;

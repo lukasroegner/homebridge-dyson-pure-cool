@@ -52,9 +52,12 @@ Optionally, the following switches are exposed:
 - Night mode (on/off)
 - Auto mode (on/off)
 - Jet Focus (on/off; only for supported devices)
+- Reverse Airflow (on/off; only for supported devices)
 - Continuous Monitoring (on/off)
 
 The plugin is optimized for usage of the Home app in iOS 13, e.g. the night mode and jet focus switches are combined in a separate settings accessory. This can be changed in the config.
+
+Disabling a switch in the config removes it from HomeKit. Automations that use the switch have to be updated.
 
 ## Installation
 
@@ -130,6 +133,7 @@ This method seems to work for most people, see [#196](https://github.com/lukasro
                     "isOscillationEnabled": false,
                     "isFanSpeedControlEnabled": true,
                     "isJetFocusEnabled": false,
+                    "isReverseAirflowEnabled": false,
                     "isContinuousMonitoringEnabled": false,
                     "isTemperatureSensorEnabled": false,
                     "isTemperatureIgnored": false,
@@ -176,7 +180,13 @@ This method seems to work for most people, see [#196](https://github.com/lukasro
 
 **isFanSpeedControlEnabled**: If set to `false`, the manual fan speed slider is hidden while the air purifier controls remain available. When Dyson reports Auto mode instead of a numeric fan speed, the slider displays 0%; this does not stop the fan. Defaults to `true`, including when omitted.
 
-**isJetFocusEnabled**: If set to `true`, a switch is exposed for the jet focus. Only for supported devices. Defaults to `false`.
+**isJetFocusEnabled**: If set to `true`, exposes Jet Focus on supported devices. On the HP02 it controls focus. On the HP04 it controls airflow direction: `On` is front, `Off` is back. Defaults to `false`.
+
+**isReverseAirflowEnabled**: If set to `true`, exposes Reverse Airflow: `On` directs air out the back (diffused mode), `Off` directs it out the front. This switch controls direction, not power. On the HP04, reversing airflow turns off heating. Defaults to `false`.
+
+If both options are enabled on a supported device, the plugin keeps Jet Focus and logs a warning. To migrate, disable `isJetFocusEnabled` and enable `isReverseAirflowEnabled`. Update automations to use the new switch with the opposite on/off state.
+
+Reverse Airflow is available for product types [358](https://github.com/lukasroegner/homebridge-dyson-pure-cool/issues/58#issuecomment-618401830), [358E](https://github.com/cmgrayb/hass-dyson/issues/552), [358K](https://github.com/cmgrayb/hass-dyson/issues/222), [438](https://github.com/shenxn/ha-dyson/issues/22#issuecomment-824756903), [438E](https://github.com/Grizzelbee/ioBroker.dysonairpurifier/issues/198#issuecomment-1181760112), [520](https://github.com/libdyson-wg/ha-dyson/issues/19), [527](https://github.com/lukasroegner/homebridge-dyson-pure-cool/issues/92#issuecomment-640990530) and [527E](https://github.com/libdyson-wg/ha-dyson/issues/263#issuecomment-3192994106). These reports show `fdir` in device state, not hardware tests of this switch. The plugin leaves Reverse Airflow disabled for `438K` and `527K` because their `fdir` support is unconfirmed. Check the product type in the Homebridge startup log; model names can cover multiple product types.
 
 **isContinuousMonitoringEnabled**: If set to `true`, a switch is exposed for the continuous monitoring. Defaults to `false`.
 
