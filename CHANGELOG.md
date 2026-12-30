@@ -1,6 +1,11 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## [2.13.0] - 2026-12-30
+### Changes
+- Added an optional Reverse Airflow switch for supported devices (thanks to joshjohanning for the PR)
+- Improved switch naming in HomeKit and fixed removal of disabled switches
+
 ## [2.12.1] - 2026-11-28
 ### Changes
 - Fixed selecting Heat in HomeKit while the device is off by powering on the device and enabling heating in a single command (thanks to tomabuct for the PR)
